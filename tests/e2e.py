@@ -40,10 +40,13 @@ def run_suite(page, url, label):
     for forbidden in ["malé šachy", "Hrajeme si", "Každý tah se počítá"]:
         assert forbidden not in body_text, f"Forbidden text found: {forbidden}"
 
-    # 2. Verify mobile vertical order: status card MUST be above mode card
+    # 2. Verify mobile vertical order: status card MUST be above mode card, and difficulty defaults to easy
     status_box = page.locator("#status-card").bounding_box()
     mode_box = page.locator("#mode-card").bounding_box()
     assert status_box["y"] < mode_box["y"], f"Status ({status_box['y']}) must precede Mode ({mode_box['y']})"
+    assert page.locator("#difficulty-row").is_visible()
+    assert "is-selected" in page.locator("#btn-diff-easy").get_attribute("class")
+    assert page.locator("#btn-diff-easy").get_attribute("aria-pressed") == "true"
 
     # 3. Verify 64 squares exist and capture references for DOM identity stability check
     sq_count = page.locator("#board-grid .square").count()
@@ -97,11 +100,18 @@ def run_suite(page, url, label):
     # Wait for white animation + computer response animation
     page.wait_for_function("() => Number(document.getElementById('history-count').textContent) === 2", timeout=5000)
 
+    # Switch difficulty mid-game without confirmation dialog
+    page.locator("#btn-diff-medium").click()
+    assert not page.locator("#confirm-modal").is_visible()
+    assert "is-selected" in page.locator("#btn-diff-medium").get_attribute("class")
+    assert page.locator("#btn-diff-medium").get_attribute("aria-pressed") == "true"
+
     # 5. Switch to PvP mode (should ask confirmation since moves were played)
     page.locator("#btn-mode-pvp").click()
     assert page.locator("#confirm-modal").is_visible()
     page.locator("#btn-confirm-ok").click()
     assert not page.locator("#confirm-modal").is_visible()
+    assert not page.locator("#difficulty-row").is_visible()
 
     # Verify PvP orientation
     assert "is-rotated" in page.locator("#panel-black").get_attribute("class")
@@ -157,6 +167,8 @@ def run_suite(page, url, label):
     assert not page.locator("#coords-top").is_visible()
     assert not page.locator("#coords-right").is_visible()
     assert "piece-rotated" not in page.locator('.square[data-square="d7"] .sq-piece').get_attribute("class")
+    assert page.locator("#difficulty-row").is_visible()
+    assert "is-selected" in page.locator("#btn-diff-medium").get_attribute("class")
 
     assert not errors, f"Console/Page errors in {label}: {errors}"
     print(f"✓ E2E passed: {label}")

@@ -7,7 +7,7 @@ import {
   explainInvalidMove,
   formatMoveCs,
 } from '../js/engine.js';
-import { chooseComputerMove } from '../js/ai.js';
+import { AI_DIFFICULTIES, chooseComputerMove } from '../js/ai.js';
 import { computeAnimationDuration } from '../js/animator.js';
 import { PIECE_SVGS, PIECE_NAMES_CS } from '../js/pieces.js';
 
@@ -137,6 +137,82 @@ test('All 12 chess pieces have valid SVG data URIs and Czech names', () => {
   for (const t of ['p', 'n', 'b', 'r', 'q', 'k']) {
     assert.ok(typeof PIECE_NAMES_CS[t] === 'string' && PIECE_NAMES_CS[t].length > 0);
   }
+});
+
+test('AI_DIFFICULTIES defines easy, medium, hard and unknown difficulty falls back safely', () => {
+  assert.deepEqual(AI_DIFFICULTIES, ['easy', 'medium', 'hard']);
+  const chess = new Chess();
+  const move = chooseComputerMove(chess, { difficulty: 'nonexistent', rng: () => 0.5 });
+  assert.ok(move && chess.moves().includes(move.san));
+});
+
+test('Medium and hard AI find mate-in-1 immediately', () => {
+  for (const difficulty of ['medium', 'hard']) {
+    const chess = new Chess('3r2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1');
+    const move = chooseComputerMove(chess, { difficulty, rng: () => 0.5 });
+    assert.ok(move, `Expected a move for ${difficulty}`);
+    assert.equal(move.from, 'd8');
+    assert.equal(move.to, 'd1');
+    assert.equal(move.san, 'Rd1#');
+  }
+});
+
+test('Medium and hard AI capture an undefended queen', () => {
+  for (const difficulty of ['medium', 'hard']) {
+    const chess = new Chess('3rk3/8/8/8/3Q4/8/8/4K3 b - - 0 1');
+    const move = chooseComputerMove(chess, { difficulty, rng: () => 0.5 });
+    assert.ok(move, `Expected a move for ${difficulty}`);
+    assert.equal(move.san, 'Rxd4');
+  }
+});
+
+test('Medium and hard AI avoid hanging the queen on e4', () => {
+  for (const difficulty of ['medium', 'hard']) {
+    const chess = new Chess('r1b1kbnr/pppp1ppp/2n5/4q3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq - 0 4');
+    const move = chooseComputerMove(chess, { difficulty, rng: () => 0.5 });
+    assert.ok(move, `Expected a move for ${difficulty}`);
+    assert.notEqual(move.san, 'Qxe4+');
+    assert.notEqual(move.san, 'Qxe4');
+  }
+});
+
+test('Medium and hard AI defend against immediate Scholar\'s mate threat', () => {
+  for (const difficulty of ['medium', 'hard']) {
+    const chess = new Chess('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 3 4');
+    const move = chooseComputerMove(chess, { difficulty, rng: () => 0.5 });
+    assert.ok(move, `Expected a move for ${difficulty}`);
+    chess.move(move);
+    assert.equal(
+      chess.moves().includes('Qxf7#'),
+      false,
+      `${difficulty} played ${move.san}, leaving Qxf7# open`,
+    );
+  }
+});
+
+test('chooseComputerMove preserves chess FEN and move history across all difficulties', () => {
+  for (const difficulty of AI_DIFFICULTIES) {
+    const chess = new Chess();
+    chess.move('e4');
+    chess.move('e5');
+    chess.move('Nf3');
+    const beforeFen = chess.fen();
+    const beforeHistory = chess.history();
+
+    const move = chooseComputerMove(chess, { difficulty, rng: () => 0.5 });
+    assert.ok(move);
+    assert.equal(chess.fen(), beforeFen);
+    assert.deepEqual(chess.history(), beforeHistory);
+  }
+});
+
+test('Hard AI completes middlegame search well under 1000 ms', () => {
+  const chess = new Chess('r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R b KQkq - 0 5');
+  const startMs = performance.now();
+  const move = chooseComputerMove(chess, { difficulty: 'hard', rng: () => 0.5 });
+  const elapsedMs = performance.now() - startMs;
+  assert.ok(move && chess.moves().includes(move.san));
+  assert.ok(elapsedMs < 1000, `Hard AI took ${elapsedMs.toFixed(1)} ms`);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

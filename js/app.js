@@ -15,8 +15,26 @@ import {
   formatHistoryMoveCs,
   explainInvalidMove,
 } from './engine.js';
-import { chooseComputerMove } from './ai.js';
+import { AI_DIFFICULTIES, chooseComputerMove } from './ai.js';
 import { MoveAnimator } from './animator.js';
+
+const DIFFICULTY_STORAGE_KEY = 'sachy.difficulty';
+
+function loadSavedDifficulty() {
+  try {
+    const saved = window.localStorage.getItem(DIFFICULTY_STORAGE_KEY);
+    return AI_DIFFICULTIES.includes(saved) ? saved : 'easy';
+  } catch {
+    return 'easy';
+  }
+}
+
+function saveDifficulty(difficulty) {
+  try {
+    window.localStorage.setItem(DIFFICULTY_STORAGE_KEY, difficulty);
+  } catch {
+  }
+}
 
 const DOM = {
   brandIcon: document.getElementById('brand-icon'),
@@ -56,6 +74,8 @@ const DOM = {
 
   btnModeComputer: document.getElementById('btn-mode-computer'),
   btnModePvp: document.getElementById('btn-mode-pvp'),
+  difficultyRow: document.getElementById('difficulty-row'),
+  difficultyButtons: Array.from(document.querySelectorAll('#difficulty-row [data-difficulty]')),
 
   historyCount: document.getElementById('history-count'),
   historyEmpty: document.getElementById('history-empty'),
@@ -76,6 +96,7 @@ const DOM = {
 const state = {
   chess: new Chess(),
   mode: 'computer', // 'computer' | 'pvp'
+  difficulty: loadSavedDifficulty(),
   sessionId: 1,
   gameState: null,
 
@@ -348,6 +369,13 @@ function syncOrientationChrome() {
   DOM.btnModeComputer.setAttribute('aria-pressed', String(!isPvp));
   DOM.btnModePvp.classList.toggle('is-selected', isPvp);
   DOM.btnModePvp.setAttribute('aria-pressed', String(isPvp));
+
+  DOM.difficultyRow.hidden = isPvp;
+  for (const btn of DOM.difficultyButtons) {
+    const selected = btn.dataset.difficulty === state.difficulty;
+    btn.classList.toggle('is-selected', selected);
+    btn.setAttribute('aria-pressed', String(selected));
+  }
 }
 
 function syncPlayerPanels() {
@@ -740,7 +768,7 @@ function scheduleComputerTurn() {
     state.computerTimer = null;
     if (mySession !== state.sessionId) return;
 
-    const chosen = chooseComputerMove(state.chess);
+    const chosen = chooseComputerMove(state.chess, { difficulty: state.difficulty });
     state.isComputerThinking = false;
 
     if (!chosen || mySession !== state.sessionId) {
@@ -846,6 +874,15 @@ function requestNewGame() {
   });
 }
 
+function handleDifficultyChange(nextDifficulty) {
+  if (!AI_DIFFICULTIES.includes(nextDifficulty) || nextDifficulty === state.difficulty) {
+    return;
+  }
+  state.difficulty = nextDifficulty;
+  saveDifficulty(nextDifficulty);
+  syncOrientationChrome();
+}
+
 function requestModeChange(targetMode) {
   if (targetMode === state.mode) return;
 
@@ -895,6 +932,9 @@ function init() {
   DOM.btnNewGame.addEventListener('click', requestNewGame);
   DOM.btnModeComputer.addEventListener('click', () => requestModeChange('computer'));
   DOM.btnModePvp.addEventListener('click', () => requestModeChange('pvp'));
+  for (const btn of DOM.difficultyButtons) {
+    btn.addEventListener('click', () => handleDifficultyChange(btn.dataset.difficulty));
+  }
 
   // Promotion modal
   for (const btn of DOM.promotionButtons) {

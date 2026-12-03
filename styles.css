@@ -834,6 +834,9 @@ button {
 /* Opponent mode selector */
 .mode-card {
   padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .mode-row {
@@ -841,6 +844,13 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
+}
+
+.difficulty-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+  row-gap: 6px;
 }
 
 .mode-label {
@@ -859,6 +869,10 @@ button {
   gap: 3px;
 }
 
+.segmented--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .segmented-btn {
   border: 0;
   background: transparent;
@@ -871,6 +885,11 @@ button {
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.segmented--3 .segmented-btn {
+  padding: 7px 9px;
+  font-size: 0.85rem;
 }
 
 .segmented-btn.is-selected {
