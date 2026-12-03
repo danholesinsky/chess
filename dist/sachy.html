@@ -848,17 +848,15 @@ button {
 }
 
 .mode-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
 }
 
 .difficulty-row {
   padding-top: 8px;
   border-top: 1px solid var(--border-soft);
-  row-gap: 6px;
 }
 
 .mode-label {
@@ -868,8 +866,9 @@ button {
 }
 
 .segmented {
-  display: inline-grid;
-  grid-template-columns: 1fr 1fr;
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   background: var(--bg-surface-soft);
   border: 1px solid var(--border-soft);
   border-radius: 11px;
@@ -884,19 +883,21 @@ button {
 .segmented-btn {
   border: 0;
   background: transparent;
-  padding: 7px 12px;
+  padding: 7px 8px;
+  min-width: 0;
   min-height: 36px;
   border-radius: 8px;
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--text-muted);
+  text-align: center;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .segmented--3 .segmented-btn {
-  padding: 7px 9px;
+  padding: 7px 6px;
   font-size: 0.85rem;
 }
 
@@ -904,6 +905,13 @@ button {
   background: var(--bg-surface);
   color: var(--text-main);
   box-shadow: 0 1px 4px rgba(34, 43, 33, 0.12);
+}
+
+@media (max-width: 360px), (min-width: 900px) and (max-width: 980px) {
+  .mode-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
 }
 
 /* Collapsible details sections */

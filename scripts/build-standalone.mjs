@@ -34,12 +34,26 @@ const bundledJs = moduleOrder
   })
   .join('\n\n');
 
+const styleLinkRegex = /<link rel="stylesheet" href="\.\/styles\.css(?:\?[^"]*)?"\s*\/>/;
+const appScriptRegex = /<script type="module" src="\.\/js\/app\.js(?:\?[^"]*)?"><\/script>/;
+
+if (!styleLinkRegex.test(html)) {
+  throw new Error('Could not find stylesheet link tag to inline in index.html');
+}
+if (!appScriptRegex.test(html)) {
+  throw new Error('Could not find module script tag to inline in index.html');
+}
+
 const standaloneHtml = html
-  .replace('<link rel="stylesheet" href="./styles.css" />', () => `<style>\n${css}\n</style>`)
+  .replace(styleLinkRegex, () => `<style>\n${css}\n</style>`)
   .replace(
-    '<script type="module" src="./js/app.js"></script>',
+    appScriptRegex,
     () => `<script>\n(() => {\n'use strict';\n${bundledJs}\n})();\n</script>`
   );
+
+if (styleLinkRegex.test(standaloneHtml) || appScriptRegex.test(standaloneHtml)) {
+  throw new Error('Standalone HTML still contains un-inlined styles.css or js/app.js references');
+}
 
 const distDir = path.join(rootDir, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
