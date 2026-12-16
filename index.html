@@ -107,6 +107,18 @@
           </div>
         </section>
 
+        <!-- Freestyle position evaluation card (shown only in Freestyle mode) -->
+        <section id="freestyle-eval-card" class="card eval-card" aria-live="polite" hidden>
+          <div class="eval-header">
+            <h2 class="eval-heading">Vyhodnocení pozice</h2>
+            <span id="freestyle-eval-badge" class="eval-badge">Reálná pozice</span>
+          </div>
+          <p id="freestyle-eval-situation" class="eval-situation"></p>
+          <p id="freestyle-eval-detail" class="eval-detail"></p>
+          <ul id="freestyle-eval-reasons" class="eval-reasons" hidden></ul>
+          <div id="freestyle-eval-tags" class="eval-tags" hidden></div>
+        </section>
+
         <section id="mode-card" class="card mode-card" aria-label="Výběr herního režimu">
           <div class="mode-row">
             <span class="mode-label">Režim</span>
@@ -152,7 +164,7 @@
               <li><strong>Šach, mat a pat:</strong> V šachu musíš nejprve zachránit krále. Mat nastane jen tehdy, když je král v šachu a nejde mu pomoci. Když král v šachu není, ale nejde táhnout, je to remíza (pat).</li>
               <li><strong>Obtížnost:</strong> Při hře s počítačem můžeš kdykoli přepnout obtížnost (Lehká, Střední, Těžká).</li>
               <li><strong>Ve dvou:</strong> Polož telefon nebo iPad mezi sebe. Horní panel, černé figurky i souřadnice se otočí směrem k černému hráči.</li>
-              <li><strong>Freestyle:</strong> Volné rozestavení bez vyhodnocování pravidel. Klepni na libovolnou figurku a pak na políčko, kam se má přesunout.</li>
+              <li><strong>Freestyle:</strong> Volné rozestavení bez vyhodnocování pravidel. Klepni na libovolnou figurku a pak na políčko, kam se má přesunout. Karta <em>Vyhodnocení pozice</em> ukáže, jestli může pozice v reálné hře vzniknout a jakou situaci na šachovnici vidí (šach, šachmat, pat, rošáda apod.).</li>
             </ul>
           </div>
         </details>

@@ -839,6 +839,106 @@ button {
   color: var(--text-main);
 }
 
+/* Freestyle position evaluation card */
+.eval-card {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.eval-card.is-warning {
+  border-color: #d68c3e;
+  background: #fffaf2;
+}
+
+.eval-card.is-danger {
+  border-color: var(--danger);
+  background: #fff7f6;
+}
+
+.eval-card.is-success {
+  border-color: var(--accent);
+  background: #f5fbf6;
+}
+
+.eval-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eval-heading {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.eval-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: #24522b;
+  white-space: nowrap;
+}
+
+.eval-badge.is-invalid {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.eval-situation {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.eval-detail {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.eval-reasons {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.84rem;
+  color: #8f2d23;
+}
+
+.eval-tags {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.eval-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border-soft);
+  color: var(--text-main);
+}
+
 /* Opponent mode selector */
 .mode-card {
   padding: 9px 12px;
@@ -1212,6 +1312,18 @@ button {
           </div>
         </section>
 
+        <!-- Freestyle position evaluation card (shown only in Freestyle mode) -->
+        <section id="freestyle-eval-card" class="card eval-card" aria-live="polite" hidden>
+          <div class="eval-header">
+            <h2 class="eval-heading">Vyhodnocení pozice</h2>
+            <span id="freestyle-eval-badge" class="eval-badge">Reálná pozice</span>
+          </div>
+          <p id="freestyle-eval-situation" class="eval-situation"></p>
+          <p id="freestyle-eval-detail" class="eval-detail"></p>
+          <ul id="freestyle-eval-reasons" class="eval-reasons" hidden></ul>
+          <div id="freestyle-eval-tags" class="eval-tags" hidden></div>
+        </section>
+
         <section id="mode-card" class="card mode-card" aria-label="Výběr herního režimu">
           <div class="mode-row">
             <span class="mode-label">Režim</span>
@@ -1257,7 +1369,7 @@ button {
               <li><strong>Šach, mat a pat:</strong> V šachu musíš nejprve zachránit krále. Mat nastane jen tehdy, když je král v šachu a nejde mu pomoci. Když král v šachu není, ale nejde táhnout, je to remíza (pat).</li>
               <li><strong>Obtížnost:</strong> Při hře s počítačem můžeš kdykoli přepnout obtížnost (Lehká, Střední, Těžká).</li>
               <li><strong>Ve dvou:</strong> Polož telefon nebo iPad mezi sebe. Horní panel, černé figurky i souřadnice se otočí směrem k černému hráči.</li>
-              <li><strong>Freestyle:</strong> Volné rozestavení bez vyhodnocování pravidel. Klepni na libovolnou figurku a pak na políčko, kam se má přesunout.</li>
+              <li><strong>Freestyle:</strong> Volné rozestavení bez vyhodnocování pravidel. Klepni na libovolnou figurku a pak na políčko, kam se má přesunout. Karta <em>Vyhodnocení pozice</em> ukáže, jestli může pozice v reálné hře vzniknout a jakou situaci na šachovnici vidí (šach, šachmat, pat, rošáda apod.).</li>
             </ul>
           </div>
         </details>
@@ -4782,6 +4894,345 @@ function moveFreestylePiece(board, from, to) {
   };
 }
 
+const STARTING_PLACEMENT_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+
+function boardToPlacementFen(board) {
+  const rows = [];
+  for (let r = 0; r < 8; r++) {
+    let rowStr = '';
+    let empty = 0;
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell) {
+        empty += 1;
+      } else {
+        if (empty > 0) {
+          rowStr += String(empty);
+          empty = 0;
+        }
+        rowStr += cell.color === 'w' ? cell.type.toUpperCase() : cell.type.toLowerCase();
+      }
+    }
+    if (empty > 0) rowStr += String(empty);
+    rows.push(rowStr);
+  }
+  return rows.join('/');
+}
+
+function collectFreestyleLegalityIssues(board, placementFen) {
+  const issues = [];
+  const kings = { w: [], b: [] };
+  const pawns = { w: [], b: [] };
+  const bishops = { w: [], b: [] };
+  const invalidPawnSquares = [];
+  let totalPieces = 0;
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell) continue;
+      totalPieces += 1;
+      if (cell.type === 'k') kings[cell.color].push({ ...cell, r, c });
+      if (cell.type === 'p') {
+        pawns[cell.color].push({ ...cell, r, c });
+        if (r === 0 || r === 7) invalidPawnSquares.push(cell.square);
+      }
+      if (cell.type === 'b') bishops[cell.color].push({ ...cell, r, c, sqColor: (r + c) % 2 });
+    }
+  }
+
+  if (kings.w.length !== 1) {
+    issues.push(
+      kings.w.length === 0
+        ? 'Chybí bílý král — v opravdových šachách musí být na šachovnici oba králové.'
+        : 'Na šachovnici je více bílých králů — v šachách má každý hráč jen jednoho.'
+    );
+  }
+  if (kings.b.length !== 1) {
+    issues.push(
+      kings.b.length === 0
+        ? 'Chybí černý král — v opravdových šachách musí být na šachovnici oba králové.'
+        : 'Na šachovnici je více černých králů — v šachách má každý hráč jen jednoho.'
+    );
+  }
+
+  if (invalidPawnSquares.length > 0) {
+    issues.push(
+      `Pěšec nemůže stát na 1. ani 8. řadě (${invalidPawnSquares.join(', ')}) — na konci šachovnice se vždy promění.`
+    );
+  }
+
+  for (const color of ['w', 'b']) {
+    if (bishops[color].length === 2 && pawns[color].length === 8) {
+      if (bishops[color][0].sqColor === bishops[color][1].sqColor) {
+        const label = color === 'w' ? 'Bílý' : 'Černý';
+        issues.push(
+          `${label} má oba střelce na polích stejné barvy a nechybí mu žádný pěšec — střelec barvu pole nikdy nezmění.`
+        );
+      }
+    }
+  }
+
+  const whiteKing = kings.w.length === 1 ? kings.w[0] : null;
+  const blackKing = kings.b.length === 1 ? kings.b[0] : null;
+  if (whiteKing && blackKing) {
+    if (Math.abs(whiteKing.r - blackKing.r) <= 1 && Math.abs(whiteKing.c - blackKing.c) <= 1) {
+      issues.push('Králové stojí hned vedle sebe — v šachách král nesmí vstoupit do šachu.');
+    }
+  }
+
+  let probe = null;
+  let whiteAttackers = [];
+  let blackAttackers = [];
+  if (whiteKing && blackKing) {
+    probe = new Chess();
+    try {
+      probe.load(`${placementFen} w - - 0 1`, { skipValidation: true });
+      whiteAttackers = probe.attackers(whiteKing.square, 'b');
+      blackAttackers = probe.attackers(blackKing.square, 'w');
+    } catch {
+      probe = null;
+    }
+  }
+
+  if (whiteAttackers.length > 0 && blackAttackers.length > 0) {
+    issues.push('Oba králové jsou v šachu najednou — v opravdové partii může být v šachu vždy jen jeden.');
+  }
+
+  for (const [attackers, kingLabel] of [
+    [whiteAttackers, 'bílého'],
+    [blackAttackers, 'černého'],
+  ]) {
+    if (attackers.length > 2) {
+      issues.push(`Na ${kingLabel} krále útočí víc než dvě figurky najednou — v opravdové partii je možný nejvýš dvojitý šach.`);
+    } else if (attackers.length === 2 && probe) {
+      const hasSlider = attackers.some((sq) => {
+        const p = probe.get(sq);
+        return p && (p.type === 'q' || p.type === 'r' || p.type === 'b');
+      });
+      if (!hasSlider) {
+        issues.push(`Na ${kingLabel} krále dávají šach dvě figurky, které nemohou vytvořit dvojitý šach najednou.`);
+      }
+    }
+  }
+
+  return { issues, whiteKing, blackKing, whiteAttackers, blackAttackers, probe, totalPieces };
+}
+
+function detectFreestyleTags(board, probe, whiteAttackers, blackAttackers, totalPieces) {
+  const tags = [];
+  const pieceAt = (sq) => getFreestylePiece(board, sq);
+  const hasPiece = (sq, color, type) => {
+    const p = pieceAt(sq);
+    return Boolean(p && p.color === color && p.type === type);
+  };
+
+  if (hasPiece('g1', 'w', 'k') && hasPiece('f1', 'w', 'r')) tags.push('Malá rošáda (bílý)');
+  if (hasPiece('c1', 'w', 'k') && hasPiece('d1', 'w', 'r')) tags.push('Velká rošáda (bílý)');
+  if (hasPiece('g8', 'b', 'k') && hasPiece('f8', 'b', 'r')) tags.push('Malá rošáda (černý)');
+  if (hasPiece('c8', 'b', 'k') && hasPiece('d8', 'b', 'r')) tags.push('Velká rošáda (černý)');
+
+  if (probe) {
+    const canCastlePath = (enemy, squares) => squares.every((sq) => !probe.isAttacked(sq, enemy));
+    if (
+      whiteAttackers.length === 0 &&
+      hasPiece('e1', 'w', 'k') &&
+      hasPiece('h1', 'w', 'r') &&
+      !pieceAt('f1') &&
+      !pieceAt('g1') &&
+      canCastlePath('b', ['f1', 'g1'])
+    ) {
+      tags.push('Bílý může udělat malou rošádu');
+    }
+    if (
+      whiteAttackers.length === 0 &&
+      hasPiece('e1', 'w', 'k') &&
+      hasPiece('a1', 'w', 'r') &&
+      !pieceAt('b1') &&
+      !pieceAt('c1') &&
+      !pieceAt('d1') &&
+      canCastlePath('b', ['c1', 'd1'])
+    ) {
+      tags.push('Bílý může udělat velkou rošádu');
+    }
+    if (
+      blackAttackers.length === 0 &&
+      hasPiece('e8', 'b', 'k') &&
+      hasPiece('h8', 'b', 'r') &&
+      !pieceAt('f8') &&
+      !pieceAt('g8') &&
+      canCastlePath('w', ['f8', 'g8'])
+    ) {
+      tags.push('Černý může udělat malou rošádu');
+    }
+    if (
+      blackAttackers.length === 0 &&
+      hasPiece('e8', 'b', 'k') &&
+      hasPiece('a8', 'b', 'r') &&
+      !pieceAt('b8') &&
+      !pieceAt('c8') &&
+      !pieceAt('d8') &&
+      canCastlePath('w', ['c8', 'd8'])
+    ) {
+      tags.push('Černý může udělat velkou rošádu');
+    }
+  }
+
+  let whiteNearPromo = false;
+  let blackNearPromo = false;
+  for (let c = 0; c < 8; c++) {
+    const r7 = board[1][c];
+    if (r7 && r7.color === 'w' && r7.type === 'p') whiteNearPromo = true;
+    const r2 = board[6][c];
+    if (r2 && r2.color === 'b' && r2.type === 'p') blackNearPromo = true;
+  }
+  if (whiteNearPromo) tags.push('Bílý pěšec před proměnou');
+  if (blackNearPromo) tags.push('Černý pěšec před proměnou');
+
+  if (totalPieces <= 6) {
+    tags.push('Koncovka');
+  }
+
+  return tags;
+}
+
+function evaluateFreestylePosition(board) {
+  const placementFen = boardToPlacementFen(board);
+  const { issues, whiteKing, blackKing, whiteAttackers, blackAttackers, probe, totalPieces } =
+    collectFreestyleLegalityIssues(board, placementFen);
+
+  if (issues.length > 0) {
+    return {
+      isReal: false,
+      tone: 'danger',
+      situation: 'Nereálná pozice',
+      detail: 'Takové rozestavení nemůže v opravdové šachové partii vzniknout.',
+      issues,
+      tags: [],
+      checkedKingSquare: null,
+    };
+  }
+
+  if (placementFen === STARTING_PLACEMENT_FEN) {
+    return {
+      isReal: true,
+      tone: 'normal',
+      situation: 'Základní postavení',
+      detail: 'Všechny figurky jsou na svých startovních polích, partie může začít.',
+      issues: [],
+      tags: [],
+      checkedKingSquare: null,
+    };
+  }
+
+  const tags = detectFreestyleTags(board, probe, whiteAttackers, blackAttackers, totalPieces);
+  const evalForTurn = (turn) => {
+    const chess = new Chess();
+    try {
+      chess.load(`${placementFen} ${turn} - - 0 1`);
+      return evaluateGameState(chess);
+    } catch {
+      return null;
+    }
+  };
+
+  if (whiteAttackers.length > 0 || blackAttackers.length > 0) {
+    const checkedColor = whiteAttackers.length > 0 ? 'w' : 'b';
+    const attackers = checkedColor === 'w' ? whiteAttackers : blackAttackers;
+    const gs = evalForTurn(checkedColor);
+    const checkedKingSq = checkedColor === 'w' ? whiteKing.square : blackKing.square;
+
+    if (gs && gs.status === 'checkmate') {
+      const winnerLabel = gs.winner === 'w' ? 'bílý' : 'černý';
+      const loserLabel = checkedColor === 'w' ? 'Bílý' : 'Černý';
+      return {
+        isReal: true,
+        tone: 'success',
+        situation: `Šachmat! Vyhrává ${winnerLabel}`,
+        detail: `${loserLabel} král je v šachu a nemá žádný únik.`,
+        issues: [],
+        tags,
+        checkedKingSquare: checkedKingSq,
+      };
+    }
+
+    const checkedLabel = checkedColor === 'w' ? 'Bílý' : 'Černý';
+    if (attackers.length === 2) {
+      return {
+        isReal: true,
+        tone: 'danger',
+        situation: `Dvojitý šach (${checkedLabel.toLowerCase()} král)`,
+        detail: `${checkedLabel} král je pod útokem dvou figurek najednou — jediná obrana je uhnout králem.`,
+        issues: [],
+        tags,
+        checkedKingSquare: checkedKingSq,
+      };
+    }
+
+    return {
+      isReal: true,
+      tone: 'danger',
+      situation: `Šach (${checkedLabel.toLowerCase()} král)`,
+      detail: `${checkedLabel} král je v šachu, ale má ještě jak uniknout nebo šach zakrýt.`,
+      issues: [],
+      tags,
+      checkedKingSquare: checkedKingSq,
+    };
+  }
+
+  const whiteGs = evalForTurn('w');
+  const blackGs = evalForTurn('b');
+
+  if ((whiteGs && whiteGs.status === 'draw') || (blackGs && blackGs.status === 'draw')) {
+    return {
+      isReal: true,
+      tone: 'warning',
+      situation: 'Remíza – nedostatek materiálu',
+      detail: 'Na šachovnici už není dostatek figurek pro šachmat.',
+      issues: [],
+      tags: tags.filter((t) => t !== 'Koncovka'),
+      checkedKingSquare: null,
+    };
+  }
+
+  const whiteStale = Boolean(whiteGs && whiteGs.status === 'stalemate');
+  const blackStale = Boolean(blackGs && blackGs.status === 'stalemate');
+  if (whiteStale || blackStale) {
+    if (whiteStale && blackStale) {
+      return {
+        isReal: true,
+        tone: 'warning',
+        situation: 'Pat (remíza)',
+        detail: 'Ani jeden hráč nemá žádný legální tah a žádný král není v šachu.',
+        issues: [],
+        tags,
+        checkedKingSquare: null,
+      };
+    }
+    const staleWho = whiteStale ? 'bílý' : 'černý';
+    const staleCap = whiteStale ? 'Bílý' : 'Černý';
+    return {
+      isReal: true,
+      tone: 'warning',
+      situation: `Pat (pokud je na tahu ${staleWho})`,
+      detail: `${staleCap} nemá žádný legální tah a král není v šachu – byla by to remíza.`,
+      issues: [],
+      tags,
+      checkedKingSquare: null,
+    };
+  }
+
+  return {
+    isReal: true,
+    tone: 'success',
+    situation: 'Běžná herní pozice',
+    detail: 'Taková pozice může v opravdové partii vzniknout a hra může pokračovat.',
+    issues: [],
+    tags,
+    checkedKingSquare: null,
+  };
+}
+
 /**
  * Returns the square of the captured piece (handles en passant correctly).
  * @param {object} move Verbose chess.js move
@@ -5868,6 +6319,13 @@ const DOM = {
   previewText: document.getElementById('preview-text'),
   btnCancelPreview: document.getElementById('btn-cancel-preview'),
 
+  freestyleEvalCard: document.getElementById('freestyle-eval-card'),
+  freestyleEvalBadge: document.getElementById('freestyle-eval-badge'),
+  freestyleEvalSituation: document.getElementById('freestyle-eval-situation'),
+  freestyleEvalDetail: document.getElementById('freestyle-eval-detail'),
+  freestyleEvalReasons: document.getElementById('freestyle-eval-reasons'),
+  freestyleEvalTags: document.getElementById('freestyle-eval-tags'),
+
   btnModeComputer: document.getElementById('btn-mode-computer'),
   btnModePvp: document.getElementById('btn-mode-pvp'),
   btnModeFreestyle: document.getElementById('btn-mode-freestyle'),
@@ -5897,6 +6355,7 @@ const state = {
   difficulty: loadSavedDifficulty(),
   sessionId: 1,
   gameState: null,
+  freestyleEval: null,
 
   selectedSquare: null,
   pendingMove: null, // Verbose chess.js move object staged for confirmation
@@ -6388,22 +6847,61 @@ function syncHistory() {
   DOM.historyList.appendChild(frag);
 }
 
+function syncFreestyleEvalCard() {
+  const isFreestyle = state.mode === 'freestyle';
+  DOM.freestyleEvalCard.hidden = !isFreestyle;
+  if (!isFreestyle || !state.freestyleEval) return;
+
+  const ev = state.freestyleEval;
+  setTextIfChanged(DOM.freestyleEvalBadge, ev.isReal ? 'Reálná pozice' : 'Nereálná pozice');
+  DOM.freestyleEvalBadge.classList.toggle('is-invalid', !ev.isReal);
+
+  setTextIfChanged(DOM.freestyleEvalSituation, ev.situation);
+  setTextIfChanged(DOM.freestyleEvalDetail, ev.detail);
+
+  DOM.freestyleEvalCard.classList.toggle('is-warning', ev.tone === 'warning');
+  DOM.freestyleEvalCard.classList.toggle('is-danger', ev.tone === 'danger');
+  DOM.freestyleEvalCard.classList.toggle('is-success', ev.tone === 'success');
+
+  DOM.freestyleEvalReasons.hidden = ev.issues.length === 0;
+  DOM.freestyleEvalReasons.replaceChildren();
+  for (const issue of ev.issues) {
+    const li = document.createElement('li');
+    li.textContent = issue;
+    DOM.freestyleEvalReasons.appendChild(li);
+  }
+
+  DOM.freestyleEvalTags.hidden = ev.tags.length === 0;
+  DOM.freestyleEvalTags.replaceChildren();
+  for (const tag of ev.tags) {
+    const span = document.createElement('span');
+    span.className = 'eval-tag';
+    span.textContent = tag;
+    DOM.freestyleEvalTags.appendChild(span);
+  }
+}
+
 function render() {
-  state.gameState = state.mode === 'freestyle'
-    ? {
-        over: false,
-        status: 'playing',
-        winner: null,
-        turn: 'w',
-        inCheck: false,
-        checkedKingSquare: null,
-        drawReason: null,
-      }
-    : evaluateGameState(state.chess);
+  if (state.mode === 'freestyle') {
+    state.freestyleEval = evaluateFreestylePosition(state.freestyleBoard);
+    state.gameState = {
+      over: false,
+      status: 'playing',
+      winner: null,
+      turn: 'w',
+      inCheck: Boolean(state.freestyleEval.checkedKingSquare),
+      checkedKingSquare: state.freestyleEval.checkedKingSquare,
+      drawReason: null,
+    };
+  } else {
+    state.freestyleEval = null;
+    state.gameState = evaluateGameState(state.chess);
+  }
   syncOrientationChrome();
   syncBoardSquares();
   syncPlayerPanels();
   syncStatusCard();
+  syncFreestyleEvalCard();
   syncHistory();
 }
 

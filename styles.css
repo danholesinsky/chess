@@ -831,6 +831,106 @@ button {
   color: var(--text-main);
 }
 
+/* Freestyle position evaluation card */
+.eval-card {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.eval-card.is-warning {
+  border-color: #d68c3e;
+  background: #fffaf2;
+}
+
+.eval-card.is-danger {
+  border-color: var(--danger);
+  background: #fff7f6;
+}
+
+.eval-card.is-success {
+  border-color: var(--accent);
+  background: #f5fbf6;
+}
+
+.eval-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eval-heading {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.eval-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: #24522b;
+  white-space: nowrap;
+}
+
+.eval-badge.is-invalid {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.eval-situation {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+
+.eval-detail {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.eval-reasons {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.84rem;
+  color: #8f2d23;
+}
+
+.eval-tags {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.eval-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border-soft);
+  color: var(--text-main);
+}
+
 /* Opponent mode selector */
 .mode-card {
   padding: 9px 12px;

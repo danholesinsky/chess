@@ -177,6 +177,8 @@ def run_suite(page, url, label):
     assert not page.locator("#difficulty-row").is_visible()
     assert not page.locator("#panel-black").is_visible()
     assert not page.locator("#panel-white").is_visible()
+    assert page.locator("#freestyle-eval-card").is_visible()
+    assert "Základní postavení" in page.locator("#freestyle-eval-situation").inner_text()
 
     # Move white rook a1 directly to e4 (jumping over pieces, no confirm button needed)
     page.locator('.square[data-square="a1"]').click()

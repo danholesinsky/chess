@@ -11,6 +11,7 @@ import {
   createFreestyleBoard,
   getFreestylePiece,
   moveFreestylePiece,
+  evaluateFreestylePosition,
   getCapturedSquare,
   getCastlingRookMove,
   evaluateGameState,
@@ -75,6 +76,13 @@ const DOM = {
   previewText: document.getElementById('preview-text'),
   btnCancelPreview: document.getElementById('btn-cancel-preview'),
 
+  freestyleEvalCard: document.getElementById('freestyle-eval-card'),
+  freestyleEvalBadge: document.getElementById('freestyle-eval-badge'),
+  freestyleEvalSituation: document.getElementById('freestyle-eval-situation'),
+  freestyleEvalDetail: document.getElementById('freestyle-eval-detail'),
+  freestyleEvalReasons: document.getElementById('freestyle-eval-reasons'),
+  freestyleEvalTags: document.getElementById('freestyle-eval-tags'),
+
   btnModeComputer: document.getElementById('btn-mode-computer'),
   btnModePvp: document.getElementById('btn-mode-pvp'),
   btnModeFreestyle: document.getElementById('btn-mode-freestyle'),
@@ -104,6 +112,7 @@ const state = {
   difficulty: loadSavedDifficulty(),
   sessionId: 1,
   gameState: null,
+  freestyleEval: null,
 
   selectedSquare: null,
   pendingMove: null, // Verbose chess.js move object staged for confirmation
@@ -595,22 +604,61 @@ function syncHistory() {
   DOM.historyList.appendChild(frag);
 }
 
+function syncFreestyleEvalCard() {
+  const isFreestyle = state.mode === 'freestyle';
+  DOM.freestyleEvalCard.hidden = !isFreestyle;
+  if (!isFreestyle || !state.freestyleEval) return;
+
+  const ev = state.freestyleEval;
+  setTextIfChanged(DOM.freestyleEvalBadge, ev.isReal ? 'Reálná pozice' : 'Nereálná pozice');
+  DOM.freestyleEvalBadge.classList.toggle('is-invalid', !ev.isReal);
+
+  setTextIfChanged(DOM.freestyleEvalSituation, ev.situation);
+  setTextIfChanged(DOM.freestyleEvalDetail, ev.detail);
+
+  DOM.freestyleEvalCard.classList.toggle('is-warning', ev.tone === 'warning');
+  DOM.freestyleEvalCard.classList.toggle('is-danger', ev.tone === 'danger');
+  DOM.freestyleEvalCard.classList.toggle('is-success', ev.tone === 'success');
+
+  DOM.freestyleEvalReasons.hidden = ev.issues.length === 0;
+  DOM.freestyleEvalReasons.replaceChildren();
+  for (const issue of ev.issues) {
+    const li = document.createElement('li');
+    li.textContent = issue;
+    DOM.freestyleEvalReasons.appendChild(li);
+  }
+
+  DOM.freestyleEvalTags.hidden = ev.tags.length === 0;
+  DOM.freestyleEvalTags.replaceChildren();
+  for (const tag of ev.tags) {
+    const span = document.createElement('span');
+    span.className = 'eval-tag';
+    span.textContent = tag;
+    DOM.freestyleEvalTags.appendChild(span);
+  }
+}
+
 function render() {
-  state.gameState = state.mode === 'freestyle'
-    ? {
-        over: false,
-        status: 'playing',
-        winner: null,
-        turn: 'w',
-        inCheck: false,
-        checkedKingSquare: null,
-        drawReason: null,
-      }
-    : evaluateGameState(state.chess);
+  if (state.mode === 'freestyle') {
+    state.freestyleEval = evaluateFreestylePosition(state.freestyleBoard);
+    state.gameState = {
+      over: false,
+      status: 'playing',
+      winner: null,
+      turn: 'w',
+      inCheck: Boolean(state.freestyleEval.checkedKingSquare),
+      checkedKingSquare: state.freestyleEval.checkedKingSquare,
+      drawReason: null,
+    };
+  } else {
+    state.freestyleEval = null;
+    state.gameState = evaluateGameState(state.chess);
+  }
   syncOrientationChrome();
   syncBoardSquares();
   syncPlayerPanels();
   syncStatusCard();
+  syncFreestyleEvalCard();
   syncHistory();
 }
 

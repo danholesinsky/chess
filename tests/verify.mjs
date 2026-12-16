@@ -4,6 +4,7 @@ import {
   createFreestyleBoard,
   getFreestylePiece,
   moveFreestylePiece,
+  evaluateFreestylePosition,
   evaluateGameState,
   getCapturedSquare,
   getCastlingRookMove,
@@ -239,6 +240,102 @@ test('Freestyle board allows arbitrary moves without rule validation', () => {
   // Same square or empty origin returns null
   assert.equal(moveFreestylePiece(board, 'e4', 'e4'), null);
   assert.equal(moveFreestylePiece(board, 'a1', 'a2'), null);
+});
+
+test('Freestyle evaluation recognizes starting position as real', () => {
+  const board = createFreestyleBoard();
+  const ev = evaluateFreestylePosition(board);
+  assert.equal(ev.isReal, true);
+  assert.equal(ev.situation, 'Základní postavení');
+  assert.deepEqual(ev.issues, []);
+});
+
+test('Freestyle evaluation flags impossible positions with clear reasons', () => {
+  // Missing king
+  const noKing = createFreestyleBoard();
+  moveFreestylePiece(noKing, 'd1', 'e8');
+  const evNoKing = evaluateFreestylePosition(noKing);
+  assert.equal(evNoKing.isReal, false);
+  assert.ok(evNoKing.issues.some((m) => /Chybí černý král/.test(m)));
+
+  // Adjacent kings
+  const adjKings = createFreestyleBoard();
+  moveFreestylePiece(adjKings, 'e1', 'e4');
+  moveFreestylePiece(adjKings, 'e8', 'e5');
+  const evAdj = evaluateFreestylePosition(adjKings);
+  assert.equal(evAdj.isReal, false);
+  assert.ok(evAdj.issues.some((m) => /vedle sebe/.test(m)));
+
+  // Pawn on rank 8
+  const pawn8 = createFreestyleBoard();
+  moveFreestylePiece(pawn8, 'a8', 'a6');
+  moveFreestylePiece(pawn8, 'a2', 'a8');
+  const evPawn8 = evaluateFreestylePosition(pawn8);
+  assert.equal(evPawn8.isReal, false);
+  assert.ok(evPawn8.issues.some((m) => /1\. ani 8\. řadě/.test(m)));
+
+  // Same-color bishops with all 8 pawns present
+  const sameBishops = createFreestyleBoard();
+  moveFreestylePiece(sameBishops, 'c1', 'd3'); // c1 is dark, d3 is light (same as f1)
+  const evBishops = evaluateFreestylePosition(sameBishops);
+  assert.equal(evBishops.isReal, false);
+  assert.ok(evBishops.issues.some((m) => /oba střelce na polích stejné barvy/.test(m)));
+
+  // Both kings in check simultaneously
+  const bothCheck = new Chess('4k3/4R3/8/8/8/8/4r3/4K3 w - - 0 1', { skipValidation: true }).board();
+  const evBoth = evaluateFreestylePosition(bothCheck);
+  assert.equal(evBoth.isReal, false);
+  assert.ok(evBoth.issues.some((m) => /Oba králové jsou v šachu/.test(m)));
+
+  // Impossible double check by two knights
+  const twoKnights = new Chess('4k3/8/3N1N2/8/8/8/8/4K3 w - - 0 1', { skipValidation: true }).board();
+  const evKnights = evaluateFreestylePosition(twoKnights);
+  assert.equal(evKnights.isReal, false);
+  assert.ok(evKnights.issues.some((m) => /dvojitý šach/.test(m)));
+});
+
+test('Freestyle evaluation names checkmate, check, double check, stalemate, draw, and castling', () => {
+  // Back-rank checkmate
+  const mateBoard = new Chess('6k1/5ppp/8/8/8/8/8/3R2K1 b - - 0 1').board();
+  moveFreestylePiece(mateBoard, 'd1', 'd8');
+  const evMate = evaluateFreestylePosition(mateBoard);
+  assert.equal(evMate.isReal, true);
+  assert.match(evMate.situation, /Šachmat.*bílý/);
+  assert.equal(evMate.checkedKingSquare, 'g8');
+
+  // Double check (rook + knight)
+  const dblCheck = new Chess('4k3/8/3N4/8/8/8/4R3/4K3 b - - 0 1').board();
+  const evDbl = evaluateFreestylePosition(dblCheck);
+  assert.equal(evDbl.isReal, true);
+  assert.match(evDbl.situation, /Dvojitý šach/);
+  assert.equal(evDbl.checkedKingSquare, 'e8');
+
+  // Stalemate for black
+  const staleBoard = new Chess('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1').board();
+  const evStale = evaluateFreestylePosition(staleBoard);
+  assert.equal(evStale.isReal, true);
+  assert.match(evStale.situation, /Pat.*černý/);
+
+  // Insufficient material
+  const drawBoard = new Chess('4k3/8/8/8/8/8/8/4K3 w - - 0 1').board();
+  const evDraw = evaluateFreestylePosition(drawBoard);
+  assert.equal(evDraw.isReal, true);
+  assert.match(evDraw.situation, /nedostatek materiálu/);
+
+  // Castled white + castling-ready black + pawn near promotion
+  const castleBoard = new Chess('r3k2r/P7/8/8/8/8/5P2/5RK1 w - - 0 1').board();
+  const evCastle = evaluateFreestylePosition(castleBoard);
+  assert.equal(evCastle.isReal, true);
+  assert.ok(evCastle.tags.includes('Malá rošáda (bílý)'));
+  assert.ok(evCastle.tags.includes('Černý může udělat malou rošádu'));
+  assert.ok(evCastle.tags.includes('Černý může udělat velkou rošádu'));
+  assert.ok(evCastle.tags.includes('Bílý pěšec před proměnou'));
+
+  // Without f2 pawn, white rook on f1 attacks f8 so black cannot castle kingside
+  const blockedCastleBoard = new Chess('r3k2r/P7/8/8/8/8/8/5RK1 w - - 0 1').board();
+  const evBlocked = evaluateFreestylePosition(blockedCastleBoard);
+  assert.equal(evBlocked.tags.includes('Černý může udělat malou rošádu'), false);
+  assert.ok(evBlocked.tags.includes('Černý může udělat velkou rošádu'));
 });
 
 console.log(`\nAll ${passed} tests passed!`);
