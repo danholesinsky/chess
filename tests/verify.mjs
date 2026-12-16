@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import {
   Chess,
+  createFreestyleBoard,
+  getFreestylePiece,
+  moveFreestylePiece,
   evaluateGameState,
   getCapturedSquare,
   getCastlingRookMove,
   explainInvalidMove,
   formatMoveCs,
+  formatHistoryMoveCs,
 } from '../js/engine.js';
 import { AI_DIFFICULTIES, chooseComputerMove } from '../js/ai.js';
 import { computeAnimationDuration } from '../js/animator.js';
@@ -213,6 +217,28 @@ test('Hard AI completes middlegame search well under 1000 ms', () => {
   const elapsedMs = performance.now() - startMs;
   assert.ok(move && chess.moves().includes(move.san));
   assert.ok(elapsedMs < 1000, `Hard AI took ${elapsedMs.toFixed(1)} ms`);
+});
+
+test('Freestyle board allows arbitrary moves without rule validation', () => {
+  const board = createFreestyleBoard();
+  assert.deepEqual(getFreestylePiece(board, 'a1'), { square: 'a1', type: 'r', color: 'w' });
+  assert.equal(getFreestylePiece(board, 'e4'), null);
+
+  // Move white rook directly over pieces onto empty square
+  const m1 = moveFreestylePiece(board, 'a1', 'e4');
+  assert.deepEqual(m1, { from: 'a1', to: 'e4', piece: 'r', color: 'w', captured: undefined });
+  assert.equal(getFreestylePiece(board, 'a1'), null);
+  assert.deepEqual(getFreestylePiece(board, 'e4'), { square: 'e4', type: 'r', color: 'w' });
+
+  // Move black pawn backwards / onto white king (capture)
+  const m2 = moveFreestylePiece(board, 'd7', 'e1');
+  assert.deepEqual(m2, { from: 'd7', to: 'e1', piece: 'p', color: 'b', captured: 'k' });
+  assert.deepEqual(getFreestylePiece(board, 'e1'), { square: 'e1', type: 'p', color: 'b' });
+  assert.equal(formatHistoryMoveCs(m2), 'Pěšec d7 × e1');
+
+  // Same square or empty origin returns null
+  assert.equal(moveFreestylePiece(board, 'e4', 'e4'), null);
+  assert.equal(moveFreestylePiece(board, 'a1', 'a2'), null);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

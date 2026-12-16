@@ -6,6 +6,47 @@ export { Chess };
 export const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 export const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
 
+function squareToIndices(sq) {
+  if (typeof sq !== 'string' || sq.length !== 2) return null;
+  const col = FILES.indexOf(sq[0]);
+  const row = RANKS.indexOf(sq[1]);
+  if (col === -1 || row === -1) return null;
+  return { row, col };
+}
+
+export function createFreestyleBoard() {
+  return new Chess().board().map((row) =>
+    row.map((cell) => (cell ? { square: cell.square, type: cell.type, color: cell.color } : null)),
+  );
+}
+
+export function getFreestylePiece(board, sq) {
+  const pos = squareToIndices(sq);
+  if (!pos) return null;
+  return board[pos.row][pos.col];
+}
+
+export function moveFreestylePiece(board, from, to) {
+  const fromPos = squareToIndices(from);
+  const toPos = squareToIndices(to);
+  if (!fromPos || !toPos || from === to) return null;
+
+  const piece = board[fromPos.row][fromPos.col];
+  if (!piece) return null;
+
+  const target = board[toPos.row][toPos.col];
+  board[fromPos.row][fromPos.col] = null;
+  board[toPos.row][toPos.col] = { square: to, type: piece.type, color: piece.color };
+
+  return {
+    from,
+    to,
+    piece: piece.type,
+    color: piece.color,
+    captured: target ? target.type : undefined,
+  };
+}
+
 /**
  * Returns the square of the captured piece (handles en passant correctly).
  * @param {object} move Verbose chess.js move

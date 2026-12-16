@@ -8,6 +8,9 @@ import {
   Chess,
   FILES,
   RANKS,
+  createFreestyleBoard,
+  getFreestylePiece,
+  moveFreestylePiece,
   getCapturedSquare,
   getCastlingRookMove,
   evaluateGameState,
@@ -74,6 +77,7 @@ const DOM = {
 
   btnModeComputer: document.getElementById('btn-mode-computer'),
   btnModePvp: document.getElementById('btn-mode-pvp'),
+  btnModeFreestyle: document.getElementById('btn-mode-freestyle'),
   difficultyRow: document.getElementById('difficulty-row'),
   difficultyButtons: Array.from(document.querySelectorAll('#difficulty-row [data-difficulty]')),
 
@@ -95,7 +99,8 @@ const DOM = {
 
 const state = {
   chess: new Chess(),
-  mode: 'computer', // 'computer' | 'pvp'
+  freestyleBoard: createFreestyleBoard(),
+  mode: 'computer', // 'computer' | 'pvp' | 'freestyle'
   difficulty: loadSavedDifficulty(),
   sessionId: 1,
   gameState: null,
@@ -147,8 +152,16 @@ function setImgPieceIfChanged(img, pieceCode) {
   }
 }
 
+function getCurrentBoard() {
+  return state.mode === 'freestyle' ? state.freestyleBoard : state.chess.board();
+}
+
+function getPieceAt(sq) {
+  return state.mode === 'freestyle' ? getFreestylePiece(state.freestyleBoard, sq) : state.chess.get(sq);
+}
+
 function isHumanTurn(color = state.chess.turn()) {
-  if (state.mode === 'pvp') return true;
+  if (state.mode === 'pvp' || state.mode === 'freestyle') return true;
   return color === 'w';
 }
 
@@ -278,7 +291,7 @@ function buildBoardOnce() {
  * or resetting unchanged image sources.
  */
 function syncBoardSquares() {
-  const board = state.chess.board();
+  const board = getCurrentBoard();
   const isPvp = state.mode === 'pvp';
   const pending = state.pendingMove;
   const capturedPreviewSq = pending ? getCapturedSquare(pending) : null;
@@ -358,19 +371,26 @@ function syncBoardSquares() {
 }
 
 function syncOrientationChrome() {
+  const isComputer = state.mode === 'computer';
   const isPvp = state.mode === 'pvp';
+  const isFreestyle = state.mode === 'freestyle';
+
   DOM.boardFrame.classList.toggle('is-pvp', isPvp);
   DOM.coordsTop.hidden = !isPvp;
   DOM.coordsRight.hidden = !isPvp;
+  DOM.panelBlack.hidden = isFreestyle;
+  DOM.panelWhite.hidden = isFreestyle;
   DOM.panelBlack.classList.toggle('is-rotated', isPvp);
   DOM.blackActions.hidden = !isPvp;
 
-  DOM.btnModeComputer.classList.toggle('is-selected', !isPvp);
-  DOM.btnModeComputer.setAttribute('aria-pressed', String(!isPvp));
+  DOM.btnModeComputer.classList.toggle('is-selected', isComputer);
+  DOM.btnModeComputer.setAttribute('aria-pressed', String(isComputer));
   DOM.btnModePvp.classList.toggle('is-selected', isPvp);
   DOM.btnModePvp.setAttribute('aria-pressed', String(isPvp));
+  DOM.btnModeFreestyle.classList.toggle('is-selected', isFreestyle);
+  DOM.btnModeFreestyle.setAttribute('aria-pressed', String(isFreestyle));
 
-  DOM.difficultyRow.hidden = isPvp;
+  DOM.difficultyRow.hidden = !isComputer;
   for (const btn of DOM.difficultyButtons) {
     const selected = btn.dataset.difficulty === state.difficulty;
     btn.classList.toggle('is-selected', selected);
@@ -379,6 +399,7 @@ function syncOrientationChrome() {
 }
 
 function syncPlayerPanels() {
+  if (state.mode === 'freestyle') return;
   const gs = state.gameState;
   const turn = gs.turn;
   const isPvp = state.mode === 'pvp';
@@ -452,7 +473,26 @@ function syncStatusCard() {
   let message = '';
   let tone = 'normal';
 
-  if (gs.status === 'checkmate') {
+  if (state.mode === 'freestyle') {
+    if (state.isAnimating) {
+      title = 'Přesun figurky…';
+      message = 'Sleduj přesun figurky po šachovnici.';
+    } else {
+      title = 'Freestyle';
+      if (state.customNotice) {
+        if (state.customNotice.title) title = state.customNotice.title;
+        message = state.customNotice.message;
+        if (state.customNotice.tone) tone = state.customNotice.tone;
+      } else if (state.selectedSquare) {
+        const piece = getPieceAt(state.selectedSquare);
+        const pName = piece ? PIECE_NAMES_CS[piece.type] : 'Figurka';
+        const pColor = piece ? COLOR_NAMES_CS[piece.color].toLowerCase() : '';
+        message = `Vybraná figurka: ${pName} (${pColor}) na ${state.selectedSquare}. Klepni na cílové políčko.`;
+      } else {
+        message = 'Volné rozestavení bez pravidel. Klepni na libovolnou figurku a pak na cílové políčko.';
+      }
+    }
+  } else if (gs.status === 'checkmate') {
     const winnerName = getPlayerDisplayName(gs.winner);
     const winnerColor = COLOR_NAMES_CS[gs.winner].toLowerCase();
     title =
@@ -556,7 +596,17 @@ function syncHistory() {
 }
 
 function render() {
-  state.gameState = evaluateGameState(state.chess);
+  state.gameState = state.mode === 'freestyle'
+    ? {
+        over: false,
+        status: 'playing',
+        winner: null,
+        turn: 'w',
+        inCheck: false,
+        checkedKingSquare: null,
+        drawReason: null,
+      }
+    : evaluateGameState(state.chess);
   syncOrientationChrome();
   syncBoardSquares();
   syncPlayerPanels();
@@ -566,12 +616,63 @@ function render() {
 
 /* ==================== Interaction Handlers ==================== */
 
+function handleFreestyleSquareClick(sq) {
+  const tappedPiece = getFreestylePiece(state.freestyleBoard, sq);
+
+  if (!state.selectedSquare) {
+    if (!tappedPiece) {
+      state.customNotice = {
+        message: 'Nejprve klepni na figurku, kterou chceš přesunout.',
+        tone: 'warning',
+      };
+      render();
+      return;
+    }
+    state.selectedSquare = sq;
+    render();
+    return;
+  }
+
+  if (state.selectedSquare === sq) {
+    state.selectedSquare = null;
+    render();
+    return;
+  }
+
+  const selectedPiece = getFreestylePiece(state.freestyleBoard, state.selectedSquare);
+  if (!selectedPiece) {
+    state.selectedSquare = null;
+    render();
+    return;
+  }
+
+  if (tappedPiece && tappedPiece.color === selectedPiece.color) {
+    state.selectedSquare = sq;
+    render();
+    return;
+  }
+
+  const move = {
+    from: state.selectedSquare,
+    to: sq,
+    piece: selectedPiece.type,
+    color: selectedPiece.color,
+    captured: tappedPiece ? tappedPiece.type : undefined,
+  };
+  executeMoveWithAnimation(move);
+}
+
 function handleSquareClick(sq) {
   if (isInteractionBlocked()) return;
   if (!isHumanTurn()) return;
 
   clearInvalidFlash();
   state.customNotice = null;
+
+  if (state.mode === 'freestyle') {
+    handleFreestyleSquareClick(sq);
+    return;
+  }
 
   const turn = state.chess.turn();
   const tappedPiece = state.chess.get(sq);
@@ -729,12 +830,13 @@ async function executeMoveWithAnimation(move) {
     return;
   }
 
-  // Apply the move to chess.js ONLY after confirmation & animation completion
-  const applied = state.chess.move({
-    from: move.from,
-    to: move.to,
-    promotion: move.promotion,
-  });
+  const applied = state.mode === 'freestyle'
+    ? moveFreestylePiece(state.freestyleBoard, move.from, move.to)
+    : state.chess.move({
+        from: move.from,
+        to: move.to,
+        promotion: move.promotion,
+      });
 
   state.animHiddenSquares.clear();
   state.isAnimating = false;
@@ -846,6 +948,7 @@ function resetGame(nextMode = state.mode) {
 
   state.mode = nextMode;
   state.chess = new Chess();
+  state.freestyleBoard = createFreestyleBoard();
   state.selectedSquare = null;
   state.pendingMove = null;
   state.hintVisible = false;
@@ -891,7 +994,12 @@ function requestModeChange(targetMode) {
     return;
   }
 
-  const label = targetMode === 'pvp' ? 'Ve dvou' : 'S počítačem';
+  const modeLabels = {
+    computer: 'S počítačem',
+    pvp: 'Ve dvou',
+    freestyle: 'Freestyle',
+  };
+  const label = modeLabels[targetMode] || targetMode;
   openConfirmModal({
     title: `Přepnout na režim „${label}“?`,
     message: 'Aktuální rozehraná partie se zahodí a začne nová hra.',
@@ -932,6 +1040,7 @@ function init() {
   DOM.btnNewGame.addEventListener('click', requestNewGame);
   DOM.btnModeComputer.addEventListener('click', () => requestModeChange('computer'));
   DOM.btnModePvp.addEventListener('click', () => requestModeChange('pvp'));
+  DOM.btnModeFreestyle.addEventListener('click', () => requestModeChange('freestyle'));
   for (const btn of DOM.difficultyButtons) {
     btn.addEventListener('click', () => handleDifficultyChange(btn.dataset.difficulty));
   }

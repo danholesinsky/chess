@@ -170,6 +170,36 @@ def run_suite(page, url, label):
     assert page.locator("#difficulty-row").is_visible()
     assert "is-selected" in page.locator("#btn-diff-medium").get_attribute("class")
 
+    # Switch to Freestyle mode and verify free placement without validation
+    page.locator("#btn-mode-freestyle").click()
+    assert not page.locator("#confirm-modal").is_visible()
+    assert "is-selected" in page.locator("#btn-mode-freestyle").get_attribute("class")
+    assert not page.locator("#difficulty-row").is_visible()
+    assert not page.locator("#panel-black").is_visible()
+    assert not page.locator("#panel-white").is_visible()
+
+    # Move white rook a1 directly to e4 (jumping over pieces, no confirm button needed)
+    page.locator('.square[data-square="a1"]').click()
+    assert "is-selected" in page.locator('.square[data-square="a1"]').get_attribute("class")
+    page.locator('.square[data-square="e4"]').click()
+    page.wait_for_function("() => Number(document.getElementById('history-count').textContent) === 1", timeout=4000)
+    assert "has-piece" in page.locator('.square[data-square="e4"]').get_attribute("class")
+    assert "has-piece" not in page.locator('.square[data-square="a1"]').get_attribute("class")
+
+    # Move black piece immediately (no turn restriction) onto white piece
+    page.locator('.square[data-square="d8"]').click()
+    page.locator('.square[data-square="e4"]').click()
+    page.wait_for_function("() => Number(document.getElementById('history-count').textContent) === 2", timeout=4000)
+    assert "has-piece" not in page.locator('.square[data-square="d8"]').get_attribute("class")
+
+    # Switch back to Computer mode (should ask confirmation since moves were made)
+    page.locator("#btn-mode-computer").click()
+    assert page.locator("#confirm-modal").is_visible()
+    page.locator("#btn-confirm-ok").click()
+    assert page.locator("#panel-black").is_visible()
+    assert page.locator("#panel-white").is_visible()
+    assert page.locator("#difficulty-row").is_visible()
+
     assert not errors, f"Console/Page errors in {label}: {errors}"
     print(f"✓ E2E passed: {label}")
 
